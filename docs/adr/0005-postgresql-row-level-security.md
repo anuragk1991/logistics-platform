@@ -35,6 +35,15 @@ Tenant RLS does not replace foreign keys. Tenant-owned references use composite 
 
 Global reference data may be shared only when it is intentionally immutable or governed by a separate access policy. It must not become a route around tenant isolation.
 
+## Security limitations
+
+The tenant setting is a trusted application context, not an unforgeable database identity. A runtime role that can execute arbitrary SQL can also set a custom configuration parameter such as app.tenant_id to another value. Therefore:
+
+- RLS is defence-in-depth against missing tenant predicates and accidental cross-tenant queries; it is not a containment boundary for arbitrary SQL injection or a fully compromised application database credential.
+- All user-controlled values must use parameterised queries. Never concatenate user input into SQL, expose a general-purpose SQL interface or let untrusted input select SQL identifiers/operators.
+- Keep runtime database privileges narrow, separate migration credentials, avoid dynamic SQL where possible and test that ordinary repositories cannot alter tenant context.
+- If a future threat model requires tenant isolation to survive arbitrary SQL execution under a compromised application role, use a stronger isolation boundary such as separate credentials/roles per tenant or separate databases; do not claim this GUC-based RLS design provides that guarantee.
+
 ## Required tests and failure behaviour
 
 - Missing tenant context returns no tenant rows and cannot insert tenant-owned rows.
@@ -44,6 +53,7 @@ Global reference data may be shared only when it is intentionally immutable or g
 - The runtime role cannot bypass policies or disable RLS.
 - Worker jobs cannot process another tenant's records by changing an untrusted payload field.
 - Cross-tenant unique/foreign-key behaviour is tested under the runtime role, not only the migration owner.
+- All repository database access uses parameterised statements; tests and code review reject user-controlled SQL concatenation.
 
 If tenant context setup or membership validation fails, the operation fails closed. There is no fallback to an unscoped query.
 
@@ -52,7 +62,7 @@ If tenant context setup or membership validation fails, the operation fails clos
 - A missed application predicate is less likely to become a cross-tenant data leak.
 - All tenant-scoped database access must occur inside an explicit transaction.
 - RLS increases implementation and test complexity, particularly for membership resolution, background jobs, migrations and administrative tasks.
-- Query plans and policies must be reviewed together; RLS is a security boundary, not a substitute for indexes or authorisation.
+- Query plans and policies must be reviewed together; RLS is a security boundary for ordinary query paths, not a substitute for indexes, input validation or secure SQL construction.
 
 ## Revisit when
 

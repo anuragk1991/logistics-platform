@@ -29,6 +29,7 @@
 | Credential leakage | Secret scanning, ignored local env files, redacted logs and least-privilege CI |
 | Token substitution or weak JWT validation | Fixed trusted issuer/audience/algorithm configuration, signature and time-claim validation, safe key rotation |
 | Pooled-connection tenant leakage | Transaction-local tenant settings; pool reuse and rollback integration tests |
+| Arbitrary SQL execution | Parameterised queries, no user-controlled SQL fragments or general SQL endpoint; recognise that custom-GUC RLS does not contain a compromised runtime role |
 | Forged/replayed GPS events | Per-device authentication, credential lifecycle, event deduplication and anomaly validation |
 | Duplicate/replayed business commands | Tenant-scoped idempotency keys, request hashes and database uniqueness |
 | Concurrent vehicle/driver assignment | Database exclusion constraints over committed active time windows |
