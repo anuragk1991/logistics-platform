@@ -9,19 +9,29 @@ Order, dispatch, tracking and notification modules need asynchronous side effect
 
 ## Decision
 
-- Use typed in-process application/domain events for local orchestration where synchronous behaviour is appropriate.
+- Use typed in-process application/domain events for local notifications where synchronous behaviour is appropriate. They are not a durable queue.
 - For reliable asynchronous side effects, persist an outbox row in the same PostgreSQL transaction as the business change.
-- Publish outbox records with a worker.
-- Make publication and consumers idempotent; assume at-least-once delivery.
-- Include event_id, event_type, schema_version, tenant_id, occurred_at and correlation_id in the event envelope.
+- Include event_id, event_type, schema_version, tenant_id, aggregate_type, aggregate_id, aggregate_version, occurred_at and correlation_id in the event envelope.
+- Claim batches with SELECT ... FOR UPDATE SKIP LOCKED and a short transaction. Persist a lease token/expiry and attempt metadata, then commit before doing network I/O.
+- Do not hold database locks or transactions open while calling external providers.
+- Mark successful handoff only after the destination has accepted the request. Where a provider supports idempotency keys, use event_id as the stable key.
+- Use bounded exponential backoff with jitter. After the configured retry policy is exhausted, move the event to a visible quarantined/dead-letter state that requires operational review; never silently discard it.
+- Make each consumer idempotent with a durable inbox/deduplication record unique on (consumer_name, event_id), committed atomically with that consumer's local side effect.
+- Preserve ordering per aggregate only where required by the domain, using aggregate_version and preventing a later version from being processed ahead of an earlier unpublished version. Do not claim global ordering.
 - Defer Kafka/RabbitMQ until throughput, independent consumer scaling, retention or replay requirements justify a broker.
+
+## Delivery semantics
+
+The system provides at-least-once processing, not exactly-once delivery. A process may crash after a provider accepts a request but before the outbox row is marked complete. The retry may therefore send the same logical event again. Provider idempotency or consumer deduplication is required to make that safe.
+
+Outbox handoff is not the same as final notification delivery or recipient acknowledgement. External delivery attempts and provider receipts are tracked separately from the outbox publisher state.
 
 ## Consequences
 
 - Business state and the intent to publish can commit atomically.
 - Delivery can be repeated; consumers must deduplicate.
-- The outbox needs retry, monitoring, retention and operational repair procedures.
-- A broker can be introduced behind the publisher/consumer ports later.
+- The outbox needs leases, retry/backoff, monitoring, retention, poison-message handling and operational repair procedures.
+- A broker can be introduced behind publisher/consumer ports later without changing business transactions.
 
 ## Revisit when
 

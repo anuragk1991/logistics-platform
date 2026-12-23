@@ -13,24 +13,26 @@ The platform has relational operational data, transactional state transitions an
 - Use PostGIS for geospatial types and indexed spatial queries.
 - Start with a shared schema and tenant_id on tenant-owned rows.
 - Use UUID primary keys and explicit foreign keys for relational integrity.
+- Use composite tenant-aware foreign keys for relationships between tenant-owned rows.
 - Use database constraints for invariants that can be represented safely in the schema.
 - Use GiST indexes for appropriate geometry/geography columns after query patterns are known.
-- Store timestamps in UTC; preserve source event time separately from ingestion time.
+- Store instants as timestamptz; preserve source-observed time separately from ingestion time and use IANA time-zone IDs for local business schedules.
 - Introduce migrations as version-controlled, reviewed changes.
 - Prefer additive expand-migrate-contract migrations for changes that must coexist with old and new application versions.
 
 ## Tenant isolation
 
-Application repository boundaries must always include tenant scope and tests must attempt cross-tenant access. PostgreSQL row-level security remains an option, but will be evaluated with connection-pool context propagation, worker jobs, operational bypass requirements and test coverage before adoption. It is not assumed to be enabled by this ADR.
+PostgreSQL row-level security is required for tenant-owned tables, not merely a future option. Application repositories must still include tenant scope as a second control. See ADR 0005 for RLS policies, transaction-local tenant context, role separation and pooled-connection safety.
 
 ## Geospatial data
 
-Use geography for earth-distance semantics where appropriate and geometry with an explicit SRID when planar operations are intended. The choice must be made per use case and documented. Route geometry is not assumed to be a straight line between stops.
+Use geography for earth-distance semantics where appropriate and geometry with an explicit SRID when planar operations are intended. The choice must be made per use case and documented. Route geometry is not assumed to be a straight line between stops. Coordinate input must be validated before conversion to spatial types.
 
 ## Consequences
 
 - One database supports transactional consistency across initial modules.
 - PostGIS avoids prematurely moving spatial logic to an external service.
+- Database constraints and tenant-aware foreign keys provide protection beyond controller validation.
 - The database can become a scaling bottleneck; query plans, indexes, partitioning and read models must be measured.
 - Schema changes require compatibility planning during rolling deployments.
 
