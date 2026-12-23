@@ -12,8 +12,9 @@ Order, dispatch, tracking and notification modules need asynchronous side effect
 - Use typed in-process application/domain events for local notifications where synchronous behaviour is appropriate. They are not a durable queue.
 - For reliable asynchronous side effects, persist an outbox row in the same PostgreSQL transaction as the business change.
 - Include event_id, event_type, schema_version, tenant_id, aggregate_type, aggregate_id, aggregate_version, occurred_at and correlation_id in the event envelope.
-- Claim batches with SELECT ... FOR UPDATE SKIP LOCKED and a short transaction. Persist a lease token/expiry and attempt metadata, then commit before doing network I/O.
-- Do not hold database locks or transactions open while calling external providers.
+- Claim batches with SELECT ... FOR UPDATE SKIP LOCKED and a short transaction. Persist a unique lease token, lease expiry and attempt metadata, then commit before doing network I/O.
+- Expired leases are eligible for reclamation. Only the current lease token may mark a claimed record complete or reschedule it; stale workers must not overwrite a newer claim.
+- Do not hold database locks or transactions open while calling external providers. Renew a lease only through a guarded update if a legitimate operation can exceed the lease duration.
 - Mark successful handoff only after the destination has accepted the request. Where a provider supports idempotency keys, use event_id as the stable key.
 - Use bounded exponential backoff with jitter. After the configured retry policy is exhausted, move the event to a visible quarantined/dead-letter state that requires operational review; never silently discard it.
 - Make each consumer idempotent with a durable inbox/deduplication record unique on (consumer_name, event_id), committed atomically with that consumer's local side effect.

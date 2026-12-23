@@ -80,23 +80,25 @@ Authentication and tenant selection are separate concerns.
 
 1. The API validates an access token using a configured issuer, audience, allowed signing algorithms and trusted key set. It validates signature, issuer, audience, expiry and not-before claims. Key rotation is supported; untrusted token headers must not choose the verification algorithm or key source.
 2. The verified identity is mapped to an internal user subject. The application does not treat a caller-supplied user ID or tenant ID as proof of identity or membership.
-3. The requested tenant is resolved against the authenticated user's active membership. A tenant header or route parameter is only a selection hint and must never grant access by itself.
-4. The resulting tenant context is immutable for the request and is propagated explicitly to application use cases, database transactions, audit records and background-job envelopes.
+3. The client supplies a tenant selector (for example, a route parameter or header). The API begins a transaction and sets this candidate tenant as transaction-local RLS context. It then verifies an active membership for the verified user subject and that tenant inside the same transaction, under RLS. A missing membership produces the same safe response regardless of whether the tenant exists.
+4. Only after membership and role checks succeed may the use case access tenant data. The verified tenant context is immutable for the transaction and is propagated explicitly to application use cases, audit records and background-job envelopes.
+
+The tenant selector is untrusted input, not authority. Setting it as the RLS filter cannot grant access: RLS only exposes that tenant's rows, and the membership check must succeed before any business operation proceeds.
 
 Before an external identity provider is selected, local development may use a clearly isolated development identity adapter. It must not be enabled in a production configuration.
 
 ## Tenant data access
 
-Every tenant-owned table is protected by PostgreSQL row-level security (RLS), in addition to application-level tenant-scoped repositories. The database session receives the tenant ID with transaction-local state inside each transaction; session-level tenant state must not leak through pooled connections.
+Every tenant-owned table is protected by PostgreSQL row-level security (RLS), in addition to application-level tenant-scoped repositories. The database session receives the candidate tenant ID with transaction-local state inside each transaction; session-level tenant state must not leak through pooled connections.
 
 The runtime application role is not a table owner, superuser or RLS-bypass role. RLS is forced on tenant-owned tables. Schema migrations use a separate privileged role. Cross-tenant maintenance is a separate, explicit operational path and must not reuse the ordinary request pool.
 
-Tenant-owned relationships use composite foreign keys containing tenant_id where appropriate, so a row cannot reference another tenant's resource merely because application code passed an incorrect identifier. See ADR 0005 for the transaction and policy contract.
+Tenant-owned relationships use composite foreign keys containing tenant_id where appropriate, so a row cannot reference another tenant's resource merely because application code passed an incorrect identifier. See ADR 0005 for the policy and connection contract.
 
 ## Communication rules
 
 1. Use direct application interfaces for synchronous operations that need an immediate result.
-2. Use typed internal events for in-process notifications; do not use them as a substitute for durable work.
+2. Use typed in-process events for local notifications; they are not a durable queue.
 3. Persist business changes and their durable outbox records in the same database transaction.
 4. Claim outbox work with a lease, do provider/network I/O outside the claim transaction, and make each consumer idempotent.
 5. Do not promise exactly-once delivery. The supported contract is at-least-once processing with deduplication.

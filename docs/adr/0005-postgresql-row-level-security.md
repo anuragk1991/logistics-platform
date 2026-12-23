@@ -13,11 +13,12 @@ Enable and FORCE PostgreSQL row-level security on every tenant-owned table. Poli
 
 The runtime access contract is:
 
-1. Authenticate the caller and resolve the requested tenant against an active membership before opening the tenant-scoped use-case transaction.
-2. Begin a database transaction and set the tenant using transaction-local configuration, for example set_config('app.tenant_id', tenant_uuid, true). The third argument makes the setting local to the transaction.
-3. Execute all tenant-owned reads and writes in that transaction. Do not set tenant context at pooled-session scope.
-4. Commit or roll back before returning the connection to the pool. Every error path must release the connection safely.
-5. Background jobs must start a fresh transaction and set the tenant from a validated job envelope; no job may rely on ambient process or connection state.
+1. Authenticate the caller and map the verified token subject to an internal user subject.
+2. Receive the requested tenant ID only as an untrusted selector. Begin a database transaction and set it as transaction-local configuration, for example set_config('app.tenant_id', tenant_uuid, true). The third argument makes the setting local to the transaction.
+3. Under RLS, query for an active membership matching both the verified user subject and selected tenant ID. The client-supplied tenant ID does not grant access; it only scopes the membership lookup. Do not reveal whether a tenant exists when membership is absent.
+4. After membership and role checks succeed, execute the authorised use case in that same transaction and tenant context.
+5. Commit or roll back before returning the connection to the pool. Every error path must release the connection safely.
+6. Background jobs must start a fresh transaction and set the tenant from a validated job envelope; no job may rely on ambient process or connection state.
 
 A policy uses the current transaction tenant setting and denies access if it is missing. The exact policy SQL and casts will be tested against the chosen PostgreSQL version before the first tenant-owned table is exposed.
 
@@ -38,17 +39,18 @@ Global reference data may be shared only when it is intentionally immutable or g
 
 - Missing tenant context returns no tenant rows and cannot insert tenant-owned rows.
 - A tenant-A transaction cannot read, update, delete or reference tenant-B data.
+- An authenticated user without an active membership cannot read any business data in the selected tenant.
 - Tenant context does not leak when a pooled connection is reused for another tenant.
 - The runtime role cannot bypass policies or disable RLS.
 - Worker jobs cannot process another tenant's records by changing an untrusted payload field.
 - Cross-tenant unique/foreign-key behaviour is tested under the runtime role, not only the migration owner.
 
-If tenant context setup fails, the operation fails closed. There is no fallback to an unscoped query.
+If tenant context setup or membership validation fails, the operation fails closed. There is no fallback to an unscoped query.
 
 ## Consequences
 
 - A missed application predicate is less likely to become a cross-tenant data leak.
-- All tenant-owned database access must occur inside an explicit transaction.
+- All tenant-scoped database access must occur inside an explicit transaction.
 - RLS increases implementation and test complexity, particularly for membership resolution, background jobs, migrations and administrative tasks.
 - Query plans and policies must be reviewed together; RLS is a security boundary, not a substitute for indexes or authorisation.
 
