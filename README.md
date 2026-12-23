@@ -2,11 +2,11 @@
 
 An independently developed portfolio project exploring the architecture and operation of a production-minded logistics and fleet management platform.
 
-The project is being built incrementally as a **TypeScript modular monolith**. Service boundaries will be extracted only when measurements or ownership requirements justify doing so.
+The system starts as a **TypeScript modular monolith**. Runtime service boundaries will be extracted only when measured load, deployment independence or team ownership justifies the operational cost.
 
-## Intended capabilities
+## Product scope
 
-- Tenant, identity and role-based access management
+- Tenant-aware identity and role-based access
 - Fleet, driver, depot and vehicle management
 - Orders, delivery lifecycle, assignment and dispatch
 - Vehicle capacity and time-window constrained route planning
@@ -17,22 +17,28 @@ The project is being built incrementally as a **TypeScript modular monolith**. S
 
 Architecture and implementation are developed alongside production engineering:
 
-- PostgreSQL with PostGIS for durable relational and geospatial data
-- Docker-based local development and reproducible CI
+- PostgreSQL and PostGIS for transactional and geospatial data
+- Reproducible local development and CI
 - Backwards-compatible database migrations
 - Health checks, graceful shutdown and safe deployments
-- Observability, SLOs, capacity testing and incident runbooks
+- Observability, SLOs, capacity tests and incident runbooks
 - Backup, restore and disaster-recovery exercises
+
+## Architecture and project documentation
+
+- System context and container boundaries: docs/architecture/system-context.md
+- Domain model and invariants: docs/architecture/domain-model.md
+- Architecture decisions: docs/adr/
+- Delivery plan: docs/roadmap.md
+- Reliability objectives: docs/reliability/service-objectives.md
+- Release and migration strategy: docs/deployment/release-strategy.md
+- Initial security model: docs/security/threat-model.md
 
 ## Repository status
 
-Initial repository bootstrap. Architecture decisions, the implementation roadmap and the first executable vertical slice are being added through reviewed feature branches.
+Architecture foundation. The application scaffold and first executable vertical slice are planned as subsequent milestones.
 
 No production deployment, real customer data, external paid cloud resources or production-scale performance claims are implied.
-
-## Development
-
-The exact local setup and commands will be documented as the application scaffold is introduced.
 
 ## Data and security
 
