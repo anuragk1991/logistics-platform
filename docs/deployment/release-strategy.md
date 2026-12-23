@@ -2,12 +2,21 @@
 
 ## Deployment principles
 
-- Build one immutable application artifact per commit.
+- Build one immutable application artifact per commit, containing the exact Composer dependency set from composer.lock.
 - Promote the same artifact between environments; inject environment-specific configuration at runtime.
+- Run database migrations as a separate, one-shot deployment task using the migration role, never with API/worker credentials.
 - Run smoke tests and health verification after every deployment.
-- Use backward-compatible database changes so old and new application versions can coexist during rollout.
+- Use backward-compatible database migrations so old and new application versions can coexist during rollout.
 - Keep rollback independent from database restoration wherever possible.
 - Never deploy an unverified migration or destructive schema change as an inseparable part of an application cutover.
+
+## Laravel process roles
+
+- HTTP processes serve API traffic and expose liveness/readiness endpoints.
+- Queue/outbox workers execute background jobs and must have bounded job timeouts, retry policies and explicit tenant context.
+- Scheduler execution must be single-active or protected by database-backed coordination where duplicate execution would be unsafe.
+- Migration execution is a separate one-shot process with privileged credentials unavailable to normal runtime containers.
+- Queue workers must be restarted during deployment after the new immutable artifact is available. In-flight work must finish or become safely retryable.
 
 ## Health semantics
 
@@ -20,15 +29,15 @@ Health checks must not expose credentials, internal topology or detailed depende
 ## Graceful shutdown and connection draining
 
 On SIGTERM/SIGINT:
-1. mark the instance unready and stop accepting new work;
+1. mark the instance unready and stop accepting new HTTP work;
 2. allow ingress/load balancer propagation and connection draining;
-3. stop pulling new background jobs;
+3. stop reserving new queue/outbox work;
 4. finish in-flight requests and jobs within a configured deadline;
 5. safely release or requeue unfinished work;
 6. flush logs/telemetry and close database/provider connections;
 7. exit before the container termination deadline.
 
-If the deadline expires, terminate safely and rely on idempotency/recovery semantics. Long-lived streams and WebSockets need explicit drain behaviour.
+Laravel long-running queue workers must support bounded job execution and be restarted as part of deployment. If the deadline expires, terminate safely and rely on idempotency/lease recovery semantics.
 
 ## Release strategies
 

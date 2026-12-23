@@ -1,44 +1,19 @@
 # ADR 0001: TypeScript Modular Monolith
 
-- Status: Accepted for the initial implementation
+- Status: Superseded by ADR 0008
 - Date: 2026-12-23
+- Superseded: 2026-12-23
 
-## Context
+## Context and historical decision
 
-The project needs multiple related operational domains and should demonstrate architecture that can evolve without creating avoidable network, deployment and data-consistency complexity at the outset.
+The initial architecture exploration selected Node.js 24, TypeScript strict mode and Express 5 for a modular monolith. That decision was documented before the project implementation began.
 
-The primary portfolio runtime is Node.js and TypeScript. A clear HTTP framework and explicit module boundaries are preferred over introducing multiple service frameworks before their need is demonstrated.
+## Outcome
 
-## Decision
+The project owner subsequently selected PHP and Laravel to align the logistics domain project with their substantial PHP engineering experience and the Laravel ecosystem. ADR 0008 records the current decision and its rationale.
 
-- Use Node.js 24 LTS as the initial runtime baseline.
-- Use TypeScript in strict mode.
-- Use Express 5 as the HTTP adapter.
-- Build one modular monolith with separate API and worker process entry points from the same codebase.
-- Keep domain logic independent of Express, PostgreSQL clients and provider SDKs.
-- Enforce dependency direction: HTTP/worker adapters -> application use cases -> domain; infrastructure implements ports declared by application/domain layers.
-- Use explicit module ownership and cross-module interfaces.
-- Maintain an Architecture Decision Record when a material technology or boundary decision changes.
+This ADR is retained as an architectural history record. It is not the active implementation specification. No TypeScript/Express application scaffold was created, and no production code needs a framework migration.
 
-## Consequences
+## Lessons retained
 
-Positive:
-- One deployable unit and one primary operational model initially.
-- Strong typing and framework-independent domain logic.
-- Easier integration testing and local development.
-- Future extraction is possible where evidence justifies it.
-
-Trade-offs:
-- Modules share a process and initially share a database.
-- Cross-module transactions can be simpler, but boundaries must be respected in code review.
-- Scaling one module independently is not available until a justified extraction.
-
-## Alternatives considered
-
-- Microservices from day one: rejected because they introduce distributed transactions, service discovery, network failures, deployment overhead and observability requirements before scale or team boundaries are known.
-- NestJS: viable, but Express is selected for a smaller framework surface and transparent adapter boundary. The decision can be revisited if application complexity warrants NestJS conventions.
-- Python/FastAPI for all services: rejected as the primary runtime because the portfolio aims to deepen Node.js/TypeScript backend work. Python may be introduced for a separately justified optimisation component.
-
-## Revisit when
-
-A module has a materially different scaling/availability profile, independent ownership, or a requirement that cannot be met cleanly inside the monolith.
+The original decision to start with a modular monolith, keep domain logic independent from delivery adapters, enforce explicit module ownership and extract services only when evidence justifies it remains valid. Those principles are carried forward in ADR 0008.

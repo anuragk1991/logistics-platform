@@ -14,11 +14,13 @@ Enable and FORCE PostgreSQL row-level security on every tenant-owned table. Poli
 The runtime access contract is:
 
 1. Authenticate the caller and map the verified token subject to an internal user subject.
-2. Receive the requested tenant ID only as an untrusted selector. Begin a database transaction and set it as transaction-local configuration, for example set_config('app.tenant_id', tenant_uuid, true). The third argument makes the setting local to the transaction.
+2. Begin a database transaction using the same Laravel connection used by all queries in the tenant-scoped use case. Set the candidate tenant as transaction-local configuration, for example `set_config('app.tenant_id', tenant_uuid, true)`. The third argument makes the setting local to the transaction.
 3. Under RLS, query for an active membership matching both the verified user subject and selected tenant ID. The client-supplied tenant ID does not grant access; it only scopes the membership lookup. Do not reveal whether a tenant exists when membership is absent.
-4. After membership and role checks succeed, execute the authorised use case in that same transaction and tenant context.
-5. Commit or roll back before returning the connection to the pool. Every error path must release the connection safely.
+4. After membership and role checks succeed, execute the authorised use case in that same transaction and tenant context. Do not allow lazy-loaded relationships, deferred callbacks or queries on another connection to escape the transaction contract.
+5. Commit or roll back before returning the connection to the pool. Every exception path must release the connection safely.
 6. Background jobs must start a fresh transaction and set the tenant from a validated job envelope; no job may rely on ambient process or connection state.
+
+The Laravel tenant-context integration must be a small, explicit infrastructure adapter around the database connection/transaction lifecycle. Middleware may resolve identity and tenant selection, but it must not set session-scoped tenant state or imply that HTTP middleware alone enforces RLS.
 
 A policy uses the current transaction tenant setting and denies access if it is missing. The exact policy SQL and casts will be tested against the chosen PostgreSQL version before the first tenant-owned table is exposed.
 
@@ -27,6 +29,7 @@ A policy uses the current transaction tenant setting and denies access if it is 
 - The application runtime role is neither superuser nor a role with BYPASSRLS.
 - The application runtime role does not own tenant tables. FORCE ROW LEVEL SECURITY is still enabled so table owners are subject to policies during ordinary access.
 - A separate migration/owner role manages schema changes and is not available to the running API or worker.
+- Laravel's migration command must run in a one-shot deployment/migration process with the migration role; API and queue workers receive only the restricted runtime credentials.
 - Cross-tenant support and maintenance operations are not performed through the normal tenant request pool. Any privileged path must be explicitly authorised, audited, isolated and tested.
 
 ## Relational integrity
@@ -49,7 +52,7 @@ The tenant setting is a trusted application context, not an unforgeable database
 - Missing tenant context returns no tenant rows and cannot insert tenant-owned rows.
 - A tenant-A transaction cannot read, update, delete or reference tenant-B data.
 - An authenticated user without an active membership cannot read any business data in the selected tenant.
-- Tenant context does not leak when a pooled connection is reused for another tenant.
+- Tenant context does not leak when a pooled/persistent connection is reused for another tenant or queue job.
 - The runtime role cannot bypass policies or disable RLS.
 - Worker jobs cannot process another tenant's records by changing an untrusted payload field.
 - Cross-tenant unique/foreign-key behaviour is tested under the runtime role, not only the migration owner.
@@ -60,7 +63,7 @@ If tenant context setup or membership validation fails, the operation fails clos
 ## Consequences
 
 - A missed application predicate is less likely to become a cross-tenant data leak.
-- All tenant-scoped database access must occur inside an explicit transaction.
+- All tenant-scoped database access must occur inside an explicit transaction on the configured connection.
 - RLS increases implementation and test complexity, particularly for membership resolution, background jobs, migrations and administrative tasks.
 - Query plans and policies must be reviewed together; RLS is a security boundary for ordinary query paths, not a substitute for indexes, input validation or secure SQL construction.
 
