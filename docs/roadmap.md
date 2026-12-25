@@ -7,28 +7,26 @@ This roadmap is intentionally milestone-based rather than a promise of delivery 
 - [x] Repository bootstrap and scope
 - [x] System context and initial module boundaries
 - [x] Domain invariants and lifecycle concepts
-- [x] Initial technology and data-store ADRs
-- [x] Reliability and deployment principles
-- [x] Tenant RLS, idempotency/dispatch concurrency, event-delivery and GPS/time semantics
-- [x] Laravel 13 / PHP 8.5 framework decision and dependency policy
+- [x] PostgreSQL/PostGIS, tenant RLS, idempotency, dispatch concurrency, outbox and GPS/time decisions
+- [x] Node.js 26 / TypeScript strict / Express 5 framework decision and dependency policy
 
-## M1 — Executable Laravel foundation
+## M1 — Executable Node.js foundation
 
-- Create the Laravel 13 application skeleton with PHP 8.5 as the baseline.
-- Commit composer.json and composer.lock; enforce locked installs and Composer security audits.
+- Create the TypeScript application skeleton with Node.js 26 Active LTS and Express 5.
+- Commit package.json and package-lock.json; enforce npm ci and dependency/security audits.
 - Establish business-oriented module boundaries and dependency direction.
-- Add versioned API routing and a stable JSON error contract.
+- Add versioned API routing, runtime request validation and a stable JSON error contract.
 - Add liveness, readiness and startup health semantics with bounded dependency checks.
 - Add request correlation and structured logs with sensitive-field redaction.
-- Add unit, feature and PostgreSQL integration tests plus GitHub Actions CI.
-- Add Docker Compose for PHP application runtime and PostgreSQL/PostGIS.
+- Add unit, HTTP contract and PostgreSQL integration tests plus GitHub Actions CI.
+- Add Docker Compose for the API/worker runtime and PostgreSQL/PostGIS.
 - Establish distinct application and migration database roles before tenant-owned tables are added.
 - Prove transaction-local RLS context and pooled-connection cleanup with integration tests before business data endpoints are exposed.
 
 ## M2 — Tenant and fleet vertical slice
 
 - Define verified-identity and tenant-membership contracts; select an OIDC provider only when required.
-- Implement tenant context propagation and PostgreSQL RLS using transaction-local settings on the same Laravel connection.
+- Implement tenant context propagation and PostgreSQL RLS using transaction-local settings on the same pooled connection.
 - Add composite tenant-aware foreign keys and cross-tenant negative tests using the runtime role.
 - Test pooled connection reuse, missing tenant context, worker context isolation and privilege separation.
 - Add depots, vehicles and drivers with validation, local time-zone support and status transitions.
@@ -60,7 +58,7 @@ This roadmap is intentionally milestone-based rather than a promise of delivery 
 
 ## M6 — Production engineering
 
-- Graceful HTTP shutdown, queue worker termination and connection draining.
+- Graceful HTTP shutdown, worker termination and connection draining.
 - Expand-migrate-contract migration example.
 - Staging/prod configuration separation and feature flags.
 - Rolling, blue-green and canary release exercises.

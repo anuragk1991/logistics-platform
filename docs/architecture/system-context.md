@@ -2,9 +2,9 @@
 
 ## Purpose
 
-The platform helps a logistics operator manage tenants, fleets, delivery orders, dispatch plans and execution visibility. It is an independently developed portfolio system, not a copy of any employer or client product. All fixtures and scenarios are synthetic.
+The platform helps a logistics operator manage tenants, fleets, delivery orders, dispatch plans and execution visibility. It is an independently developed portfolio project, not a copy of any employer or client product. All fixtures and scenarios are synthetic.
 
-The first release is a Laravel modular monolith: one codebase, one primary transactional database and separately runnable HTTP and worker processes. Module boundaries are enforced in code even though the processes share a release artifact and database.
+The first release is a TypeScript/Node.js modular monolith: one codebase, one primary transactional database and separately runnable API and worker processes. Module boundaries are enforced in code even though the processes share a release artifact and database.
 
 ## Primary actors
 
@@ -16,47 +16,31 @@ The first release is a Laravel modular monolith: one codebase, one primary trans
 
 ## System context
 
-The platform owns operational data and coordinates with replaceable external providers.
-
-- Mapping/routing provider: road-network routes, distances and travel-time estimates.
-- Notification provider: email, SMS or push delivery.
-- Identity provider: an OIDC-compatible provider may be integrated later; the application must depend on a provider-neutral verified-identity contract.
-- Observability backend: receives application telemetry.
-- Object storage: optional location for export files and archived artefacts.
-
-Provider outages must not corrupt core order or delivery state. Provider-specific integrations belong behind adapters with timeouts, bounded retries and explicit failure handling.
+The platform owns operational data and coordinates with replaceable external providers: mapping/routing, notification, identity, observability and optional object storage. Provider outages must not corrupt core order or delivery state. Provider-specific integrations belong behind adapters with timeouts, bounded retries and explicit failure handling.
 
 ## Logical containers
 
-The initial logical deployment contains one Laravel HTTP application, one or more Laravel queue/outbox worker processes and one PostgreSQL database with PostGIS. HTTP and worker processes run from the same codebase and immutable release artifact, but have different process roles, permissions and health semantics.
+The initial logical deployment contains one Express HTTP application, one outbox publisher/worker process and one PostgreSQL database with PostGIS. API and worker processes run from the same codebase and immutable release artifact, but have different process roles, permissions and health semantics.
 
-    Clients
-      |
-      v
-    HTTPS ingress / load balancer
-      |
-      v
-    Laravel HTTP application
-      |-- Identity and Tenant module
-      |-- Fleet module
-      |-- Order Management module
-      |-- Dispatch and Planning module
-      |-- Tracking module
-      |-- Notification module
-      |-- Reporting and Audit module
-      |
-      +---- PostgreSQL + PostGIS
+    Clients -> HTTPS ingress -> TypeScript / Express API
+                                  |-- Identity and Tenant
+                                  |-- Fleet
+                                  |-- Order Management
+                                  |-- Dispatch and Planning
+                                  |-- Tracking
+                                  |-- Notifications
+                                  |-- Reporting and Audit
+                                  |
+                                  +---- PostgreSQL + PostGIS
 
-    Laravel worker processes
+    Node.js worker processes
       |-- outbox publisher
       |-- GPS/event processors
       |-- notification delivery
       |-- scheduled expiry and reconciliation
-      |
-      +---- PostgreSQL + PostGIS
-      +---- external provider adapters
+      +---- PostgreSQL + PostGIS and external provider adapters
 
-Laravel's database queue may be used initially for ordinary background jobs. The transactional outbox remains the durable source of business-event publication intent. Redis and a separate message broker are deliberately not required for the initial correctness model. They may be introduced only through a measured use case and a reviewed ADR.
+The transactional outbox is the durable source of business-event publication intent. In-process events are only local notifications. Redis and a separate message broker are deliberately not required for the initial correctness model. They may be introduced only through a measured use case and a reviewed ADR.
 
 The drawing is logical, not a claim that these components are already implemented or deployed.
 
@@ -74,35 +58,25 @@ The drawing is logical, not a claim that these components are already implemente
 
 A module exposes application-level interfaces and owns its persistence rules. Other modules must not reach into its tables through ad hoc queries. Shared database infrastructure does not mean shared domain ownership. Cross-module database transactions are permitted only through an application use case that coordinates the owning modules; direct table writes across module boundaries are prohibited.
 
-## Laravel application structure
+## Application structure
 
-The implementation should use business-oriented modules rather than a large collection of generic service classes. A representative structure is:
+    src/
+      modules/
+        identity/
+        fleet/
+        orders/
+        dispatch/
+        tracking/
+        notifications/
+        reporting/
+      shared/
+        application/
+        infrastructure/
+      bootstrap/
+      http/
+      workers/
 
-    app/
-      Modules/
-        Identity/
-          Domain/
-          Application/
-          Infrastructure/
-          Presentation/
-        Fleet/
-          Domain/
-          Application/
-          Infrastructure/
-          Presentation/
-        Orders/
-        Dispatch/
-        Tracking/
-        Notifications/
-        Reporting/
-      Shared/
-        Domain/
-        Infrastructure/
-      Providers/
-
-The exact folder and namespace convention will be validated against the current Laravel skeleton when the scaffold is created. Laravel controllers, Eloquent models, jobs, events and framework facades belong at delivery/infrastructure boundaries. Domain invariants and application use cases should remain independently testable and should not require an HTTP request or an active queue worker.
-
-Use Eloquent where it provides clear persistence mapping; use explicit repositories/query objects for complex aggregates, tenant-scoped access and PostGIS queries. Avoid forcing every simple query through a repository abstraction without a domain need.
+Each module may add domain, application, infrastructure and presentation subdirectories as complexity warrants. Do not create empty layers or generic abstractions without a concrete use case. Express routers/controllers translate transport concerns; use cases own orchestration and invariants; adapters own persistence and provider integration.
 
 ## Authentication and tenant context
 
@@ -128,22 +102,16 @@ Tenant-owned relationships use composite foreign keys containing tenant_id where
 ## Communication rules
 
 1. Use direct application interfaces for synchronous operations that need an immediate result.
-2. Use Laravel events for local notifications only; they are not a durable integration queue.
+2. Use typed in-process events for local notifications; they are not a durable queue.
 3. Persist business changes and their durable outbox records in the same PostgreSQL transaction.
-4. Use Laravel queue workers to execute background work; outbox claims use leases, provider I/O occurs outside claim transactions, and consumers are idempotent.
+4. Claim outbox work with a lease, perform provider/network I/O outside the claim transaction, and make each consumer idempotent.
 5. Do not promise exactly-once delivery. The supported contract is at-least-once processing with deduplication.
 6. Preserve per-aggregate event order where the business contract requires it; do not assume global event ordering.
 7. Provider integrations use adapters with timeouts, bounded retries and explicit failure handling.
 
 ## Extraction criteria
 
-A module may become a separately deployed service only when there is evidence of one or more of the following:
-
-- materially different scaling profile;
-- independent release or availability requirement;
-- team ownership boundary that reduces coordination cost;
-- security or regulatory isolation requirement;
-- technology/runtime requirement that cannot be reasonably isolated inside the monolith.
+A module may become a separately deployed service only when there is evidence of materially different scaling, independent release/availability, team ownership, security/regulatory isolation or a technology requirement that cannot reasonably be isolated inside the monolith.
 
 An extraction proposal must include new network and operational failure modes, data ownership, consistency model, observability, deployment cost and rollback plan.
 

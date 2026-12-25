@@ -2,19 +2,20 @@
 
 An independently developed portfolio project exploring the architecture and operation of a production-minded logistics and fleet management platform.
 
-The system starts as a **Laravel 13 modular monolith** on **PHP 8.5**. Modules have explicit ownership and dependency boundaries; separately runnable HTTP and worker processes share one versioned application codebase. Services will be extracted only when measured load, deployment independence or team ownership justifies the operational cost.
+The system starts as a **TypeScript / Node.js modular monolith**. API and worker processes share one versioned application codebase and one primary transactional database. Modules have explicit ownership and dependency boundaries; services will be extracted only when measured load, deployment independence or team ownership justifies the operational cost.
 
 ## Technology baseline
 
-- PHP 8.5 and Laravel 13 (Composer constraint `^13.0`)
+- Node.js 26 Active LTS and TypeScript strict mode
+- Express 5 for HTTP delivery
 - PostgreSQL and PostGIS for transactional and geospatial data
-- Laravel Queues for background execution; PostgreSQL transactional outbox for durable publication intent
+- npm with a committed package-lock.json; CI/deployment use locked installs
+- PostgreSQL transactional outbox for durable publication intent
 - Docker Compose for reproducible local development
-- Pest/PHPUnit, PHPStan and Laravel Pint for testing and quality
-- GitHub Actions for CI, dependency auditing and security checks
+- Unit, integration and contract tests with static analysis and dependency/security checks
 - OpenTelemetry, Prometheus and Grafana introduced with the first instrumented vertical slice
 
-The Composer manifest and lockfile will be committed together. The lockfile records exact dependency resolutions; CI and deployment install from that lockfile. Framework upgrades use reviewed dependency-update pull requests and supported-version CI, not floating dependencies.
+Redis, Kafka and a separate optimisation service are deferred until a measured requirement justifies their operational cost. See docs/adr/0009-typescript-node-express.md.
 
 ## Product scope
 
@@ -46,7 +47,7 @@ The Composer manifest and lockfile will be committed together. The lockfile reco
 
 ## Repository status
 
-Architecture foundation. The Laravel application scaffold and first executable vertical slice are planned as subsequent milestones.
+Architecture foundation. The next milestone is the executable Node.js/TypeScript foundation, lockfile, Docker/PostGIS local environment and CI. The application scaffold and first executable vertical slice are not yet present.
 
 No production deployment, real customer data, external paid cloud resources or production-scale performance claims are implied.
 
