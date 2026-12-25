@@ -2,7 +2,7 @@
 
 ## Deployment principles
 
-- Build one immutable application artifact per commit, containing the exact Composer dependency set from composer.lock.
+- Build one immutable application artifact per commit, using the exact npm dependency set from package-lock.json.
 - Promote the same artifact between environments; inject environment-specific configuration at runtime.
 - Run database migrations as a separate, one-shot deployment task using the migration role, never with API/worker credentials.
 - Run smoke tests and health verification after every deployment.
@@ -10,13 +10,13 @@
 - Keep rollback independent from database restoration wherever possible.
 - Never deploy an unverified migration or destructive schema change as an inseparable part of an application cutover.
 
-## Laravel process roles
+## Node.js process roles
 
-- HTTP processes serve API traffic and expose liveness/readiness endpoints.
-- Queue/outbox workers execute background jobs and must have bounded job timeouts, retry policies and explicit tenant context.
-- Scheduler execution must be single-active or protected by database-backed coordination where duplicate execution would be unsafe.
+- API processes serve HTTP traffic and expose liveness/readiness endpoints.
+- Outbox/worker processes execute background work and must have bounded processing timeouts, retry policies and explicit tenant context.
+- Scheduled tasks must be single-active or protected by database-backed coordination where duplicate execution would be unsafe.
 - Migration execution is a separate one-shot process with privileged credentials unavailable to normal runtime containers.
-- Queue workers must be restarted during deployment after the new immutable artifact is available. In-flight work must finish or become safely retryable.
+- Worker processes stop claiming new work during shutdown. In-flight work must finish or become safely retryable.
 
 ## Health semantics
 
@@ -28,16 +28,9 @@ Health checks must not expose credentials, internal topology or detailed depende
 
 ## Graceful shutdown and connection draining
 
-On SIGTERM/SIGINT:
-1. mark the instance unready and stop accepting new HTTP work;
-2. allow ingress/load balancer propagation and connection draining;
-3. stop reserving new queue/outbox work;
-4. finish in-flight requests and jobs within a configured deadline;
-5. safely release or requeue unfinished work;
-6. flush logs/telemetry and close database/provider connections;
-7. exit before the container termination deadline.
+On SIGTERM/SIGINT: mark the instance unready; stop accepting new HTTP work; allow ingress draining; stop claiming new outbox work; finish in-flight requests/jobs within a deadline; safely release or requeue unfinished work; flush telemetry and close database/provider connections; exit before the container termination deadline.
 
-Laravel long-running queue workers must support bounded job execution and be restarted as part of deployment. If the deadline expires, terminate safely and rely on idempotency/lease recovery semantics.
+If the deadline expires, terminate safely and rely on idempotency/lease recovery semantics.
 
 ## Release strategies
 
@@ -65,7 +58,7 @@ Large index creation, long locks and table rewrites require a separately reviewe
 - Validate configuration at startup and fail fast on missing required settings.
 - Commit only safe examples such as .env.example with dummy values.
 - Keep actual secrets in an approved secret manager or deployment environment.
-- Do not log credentials, tokens, GPS payloads containing unnecessary personal data or raw authorization headers.
+- Do not log credentials, tokens, unnecessary personal location data or raw authorization headers.
 
 ## Backup and recovery
 
@@ -75,4 +68,4 @@ A restore is complete only after schema/version checks, integrity checks and app
 
 ## Rollout abort conditions
 
-Abort or roll back when agreed guardrails breach, such as elevated 5xx rate, p95 latency regression, failed startup/readiness, rising queue age or data-integrity invariant violations. Preserve logs, traces and deployment metadata for incident analysis.
+Abort or roll back when agreed guardrails breach, such as elevated 5xx rate, p95 latency regression, failed startup/readiness, rising worker queue age or data-integrity invariant violations. Preserve logs, traces and deployment metadata for incident analysis.
